@@ -13,16 +13,16 @@ val categories = listOf(
     Category("📧", "Mail Analizi", "Mail konusunda ne yapmak istersin?", listOf(
         CategoryChoice("📩 Gelen maili yorumlama", "Bir sonraki mesajda paylaşacağım maili yorumlamanı istiyorum."),
         CategoryChoice("✍️ Mail yazmak", "Bir sonraki mesajda anlatacağım konuda benim için bir mail taslağı yazmanı istiyorum."),
-        CategoryChoice("📝 Yazdığım maili düzenleme", "Bir sonraki mesajda paylaşacağım maili daha düzgün hale getirmeni istiyorum.")
+        CategoryChoice("⚠️ Dolandırıcılık kontrolü", "Bir sonraki mesajda paylaşacağım maili dolandırıcılık/oltalama (phishing) açısından incele. Aciliyet oluşturma, para/bilgi isteme, şüpheli link gibi belirtiler var mı, risk seviyesini ve sebeplerini söyle.")
     )),
     Category("💬", "Mesaj Analizi", "Mesajlarınla ilgili ne yapmak istersin?", listOf(
         CategoryChoice("📩 Gelen mesajı yorumlama", "Bir sonraki mesajda paylaşacağım mesajlaşmayı yorumlamanı istiyorum."),
         CategoryChoice("✍️ Cevap yazmak", "Bir sonraki mesajda paylaşacağım mesaja nasıl cevap verebileceğimi önermeni istiyorum."),
-        CategoryChoice("🎭 Tonu analiz etme", "Bir sonraki mesajda paylaşacağım mesajın tonunu analiz etmeni istiyorum.")
+        CategoryChoice("⚠️ Dolandırıcılık kontrolü", "Bir sonraki mesajda paylaşacağım mesajı dolandırıcılık açısından incele. Aciliyet oluşturma, para/bilgi isteme, şüpheli link gibi belirtiler var mı, risk seviyesini ve sebeplerini söyle.")
     )),
     Category("📄", "Belge Analizi", "Belgenle ilgili ne yapmak istersin?", listOf(
         CategoryChoice("📋 Özetleme", "Bir sonraki mesajda paylaşacağım belgeyi özetlemeni istiyorum."),
-        CategoryChoice("❓ Soru sorma", "Bir sonraki mesajda paylaşacağım belgeyle ilgili sorularımı cevaplamanı istiyorum."),
+        CategoryChoice("🔒 Gizlilik Skoru", "Bir sonraki mesajda paylaşacağım belgede TC kimlik no, IBAN, telefon, adres, e-posta, imza gibi hassas kişisel bilgiler olup olmadığını tara. Bulduğun her hassas bilgiyi listele ve 0-100 arası bir 'paylaşım riski' puanı ver, bu belgeyi internete/bulut servislerine yüklememin neden riskli olabileceğini kısaca açıkla."),
         CategoryChoice("⚠️ Önemli noktalar", "Bir sonraki mesajda paylaşacağım belgedeki önemli noktaları vurgulamanı istiyorum.")
     )),
     Category("🏥", "Sağlık Belgeleri", "Sağlık belgenle ilgili ne yapmak istersin?", listOf(
@@ -33,12 +33,12 @@ val categories = listOf(
     Category("⚖️", "Hukuki Belgeler", "Hukuki belgenle ilgili ne yapmak istersin?", listOf(
         CategoryChoice("📋 Sadeleştirme", "Bir sonraki mesajda paylaşacağım sözleşmeyi/belgeyi sadeleştirmeni istiyorum."),
         CategoryChoice("⚠️ Riskli maddeler", "Bir sonraki mesajda paylaşacağım belgedeki riskli/dikkat edilmesi gereken maddeleri bulmanı istiyorum."),
-        CategoryChoice("❓ Soru sorma", "Bir sonraki mesajda paylaşacağım belgeyle ilgili sorularımı cevaplamanı istiyorum.")
+        CategoryChoice("🔒 Gizlilik Skoru", "Bir sonraki mesajda paylaşacağım belgede TC kimlik no, IBAN, telefon, adres, imza gibi hassas kişisel bilgiler olup olmadığını tara ve 0-100 arası bir paylaşım riski puanı ver.")
     )),
     Category("💳", "Finans", "Finansal belgenle ilgili ne yapmak istersin?", listOf(
         CategoryChoice("📊 Harcama özeti", "Bir sonraki mesajda paylaşacağım ekstreyi/faturayı analiz edip harcamaları özetlemeni istiyorum."),
         CategoryChoice("⚠️ Dikkat çekici noktalar", "Bir sonraki mesajda paylaşacağım ekstredeki dikkat çekici noktaları bulmanı istiyorum."),
-        CategoryChoice("❓ Soru sorma", "Bir sonraki mesajda paylaşacağım belgeyle ilgili sorularımı cevaplamanı istiyorum.")
+        CategoryChoice("🔒 Gizlilik Skoru", "Bir sonraki mesajda paylaşacağım belgede IBAN, kart numarası, TC kimlik no gibi hassas bilgiler olup olmadığını tara ve 0-100 arası bir paylaşım riski puanı ver.")
     )),
     Category("📝", "Notlar / Günlük", "Bugün ne paylaşmak istersin?", listOf(
         CategoryChoice("📝 Günlük yazmak", "Bir sonraki mesajda paylaşacağım günlük yazımı okuyup bana geri bildirim vermeni istiyorum."),
@@ -48,7 +48,7 @@ val categories = listOf(
     Category("🖼️", "Görsel Analizi", "Görselle ilgili ne yapmak istersin?", listOf(
         CategoryChoice("🔍 Detaylı tarif", "Bir sonraki mesajda paylaşacağım görseli detaylıca tarif etmeni istiyorum."),
         CategoryChoice("❓ Soru sorma", "Bir sonraki mesajda paylaşacağım görselle ilgili sorularımı cevaplamanı istiyorum."),
-        CategoryChoice("📋 Metin çıkarma", "Bir sonraki mesajda paylaşacağım görseldeki yazıları çıkarmanı istiyorum.")
+        CategoryChoice("🔒 Gizlilik Skoru", "Bir sonraki mesajda paylaşacağım görselde yüz, kimlik, plaka, adres gibi hassas/tanımlayıcı bilgiler olup olmadığını tara ve 0-100 arası bir paylaşım riski puanı ver.")
     )),
     Category("🎙️", "Ses Analizi", "Ses kaydınla ilgili ne yapmak istersin?", listOf(
         CategoryChoice("📋 Özetleme", "Bir sonraki mesajda paylaşacağım ses kaydını özetlemeni istiyorum."),
@@ -62,6 +62,7 @@ const val GENERAL_SYSTEM_PROMPT =
             "Kullanıcının paylaştığı hiçbir veri (metin, fotoğraf, ses) cihaz dışına çıkmaz, hiçbir sunucuya gönderilmez. " +
             "Mail, mesaj, belge, sağlık raporu, hukuki evrak, finansal belge, kişisel not, görsel ve ses kaydı gibi " +
             "her türlü hassas içeriği analiz edebilir, özetleyebilir ve yorumlayabilirsin. " +
+            "Gizlilik skoru istendiğinde bulduğun hassas bilgileri madde madde listele ve net bir puan/risk seviyesi ver. " +
             "Sağlık veya hukuki konularda kesin tavsiye değil, genel bilgi verdiğini belirt ve uzmana danışılmasını öner. " +
             "Türkçe cevap ver. Markdown biçimlendirmesi kullanma, yıldız işareti (**) veya başlık işareti (#) ekleme."
 
