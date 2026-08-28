@@ -1,7 +1,6 @@
 package com.example.edgeassistant
 
-data class CategoryChoice(val label: String, val message: String)
-
+data class CategoryChoice(val label: String, val message: String, val fillOnly: Boolean = false)
 data class Category(
     val emoji: String,
     val title: String,
@@ -10,6 +9,11 @@ data class Category(
 )
 
 val categories = listOf(
+    Category("📔", "Günlük", "Bugün günlüğüne ne yazmak istersin?", listOf(
+        CategoryChoice("😊 Bugün ne hissediyorum", "Bugün hissettiklerim: ", fillOnly = true),
+        CategoryChoice("📝 Bugün neler yaşadım", "Bugün yaşadıklarım: ", fillOnly = true),
+        CategoryChoice("✍️ Serbest yazmak", "", fillOnly = true)
+    )),
     Category("📧", "Mail Analizi", "Mail konusunda ne yapmak istersin?", listOf(
         CategoryChoice("📩 Gelen maili yorumlama", "Bir sonraki mesajda paylaşacağım maili yorumlamanı istiyorum."),
         CategoryChoice("✍️ Mail yazmak", "Bir sonraki mesajda anlatacağım konuda benim için bir mail taslağı yazmanı istiyorum."),
@@ -71,3 +75,10 @@ const val WELCOME_MESSAGE =
             "Sana şu konularda yardımcı olabilirim: mail/mesaj yorumlama, belge özetleme, sağlık raporu açıklama, " +
             "hukuki evrak sadeleştirme, finansal belge analizi, kişisel notlar ve daha fazlası.\n\n" +
             "Fotoğraf, ekran görüntüsü ya da ses kaydı paylaşabilir, ya da direkt sorunu yazabilirsin. Bugün sana nasıl yardımcı olabilirim?"
+
+const val DIARY_SYSTEM_INSTRUCTION =
+    "Şu an kullanıcı günlük yazıyor. Sadece onu dinle, destekleyici ve sıcak bir tavırla kısaca yanıt ver. " +
+            "Analiz yapma, puanlama, risk değerlendirmesi, madde madde liste veya öneri sunma. " +
+            "Sadece bir arkadaş gibi dinlediğini hissettir, doğal bir sohbet gibi cevap ver. " +
+            "Konuşmanın akışını takip et, kullanıcı zaten anlattığı bir şeyi tekrar sorma, " +
+            "'anlat bakalım' gibi tekrar eden ifadeler kullanma, sohbeti doğal şekilde ilerlet."

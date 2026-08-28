@@ -1,5 +1,10 @@
 package com.example.edgeassistant
 
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.rememberDatePickerState
+import java.text.SimpleDateFormat
+import java.util.Locale
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
@@ -55,8 +60,7 @@ fun ChatScreen(
     onShowIntro: () -> Unit,
     onModelInit: suspend () -> Unit,
     onSend: suspend (String, List<ByteArray>, ByteArray?, (String) -> Unit) -> Unit,
-    onNewConversation: () -> Unit
-) {
+    onNewConversation: (String?) -> Unit) {
     val context = LocalContext.current
     var modelReady by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
@@ -80,6 +84,8 @@ fun ChatScreen(
     var historyExpanded by remember { mutableStateOf(true) }
     var categoriesExpanded by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var isDiaryMode by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val audioRecorder = remember { SimpleAudioRecorder() }
@@ -125,19 +131,12 @@ fun ChatScreen(
     }
 
     fun startNewGeneralChat() {
-        onNewConversation()
+        isDiaryMode = false
+        onNewConversation(null)
         activeChoices = emptyList()
         conversationId = UUID.randomUUID().toString()
         conversationTitle = "Genel Sohbet"
         messages = emptyList()
-    }
-
-    fun openCategory(category: Category) {
-        onNewConversation()
-        conversationId = UUID.randomUUID().toString()
-        conversationTitle = category.title
-        messages = listOf(ChatMessage("${category.emoji} ${category.title}\n\n${category.greeting}", false))
-        activeChoices = category.choices
     }
 
     fun openHistoryItem(saved: SavedConversation) {
@@ -145,7 +144,10 @@ fun ChatScreen(
         conversationId = saved.id
         conversationTitle = saved.title
         activeChoices = emptyList()
-        onNewConversation()
+        val isDiary = saved.title.startsWith("📔")
+        isDiaryMode = isDiary
+        val diaryPrompt = if (isDiary) DIARY_SYSTEM_INSTRUCTION else null
+        onNewConversation(diaryPrompt)
         loading = true
         scope.launch {
             val transcript = saved.messages.joinToString("\n") { m ->
@@ -156,6 +158,39 @@ fun ChatScreen(
             onSend(contextPrompt, emptyList(), null) { }
             loading = false
         }
+    }
+
+    fun openDiaryForDate(dateKey: String, displayDate: String) {
+        isDiaryMode = true
+        val existingId = DiaryStore.getConversationIdForDate(context, dateKey)
+        val existing = existingId?.let { id -> ConversationHistoryStore.getAll(context).find { it.id == id } }
+        if (existing != null) {
+            openHistoryItem(existing)
+        } else {
+            onNewConversation(DIARY_SYSTEM_INSTRUCTION)
+            val newId = UUID.randomUUID().toString()
+            conversationId = newId
+            conversationTitle = "📔 Günlük - $displayDate"
+            messages = listOf(ChatMessage("📔 Günlük - $displayDate\n\nBugün günlüğüne ne yazmak istersin?", false))
+            activeChoices = categories.first { it.title == "Günlük" }.choices
+            DiaryStore.setConversationIdForDate(context, dateKey, newId)
+        }
+    }
+
+    fun openCategory(category: Category) {
+        if (category.title == "Günlük") {
+            val today = java.util.Date()
+            val dateKey = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(today)
+            val displayDate = SimpleDateFormat("d MMMM yyyy", Locale("tr")).format(today)
+            openDiaryForDate(dateKey, displayDate)
+            return
+        }
+        isDiaryMode = false
+        onNewConversation(null)
+        conversationId = UUID.randomUUID().toString()
+        conversationTitle = category.title
+        messages = listOf(ChatMessage("${category.emoji} ${category.title}\n\n${category.greeting}", false))
+        activeChoices = category.choices
     }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
@@ -236,6 +271,29 @@ fun ChatScreen(
             onAccentColorChange = onAccentColorChange,
             onDismiss = { showSettings = false }
         )
+    }
+
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState()
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    val millis = datePickerState.selectedDateMillis
+                    if (millis != null) {
+                        val dateKey = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(java.util.Date(millis))
+                        val displayDate = SimpleDateFormat("d MMMM yyyy", Locale("tr")).format(java.util.Date(millis))
+                        openDiaryForDate(dateKey, displayDate)
+                    }
+                    showDatePicker = false
+                }) { Text("Seç") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("İptal") }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
     }
 
     ModalNavigationDrawer(
@@ -401,6 +459,11 @@ fun ChatScreen(
                     IconButton(onClick = { scope.launch { drawerState.open() } }) {
                         Text("☰", fontSize = 22.sp)
                     }
+                    if (isDiaryMode) {
+                        IconButton(onClick = { showDatePicker = true }) {
+                            Text("📅", fontSize = 20.sp)
+                        }
+                    }
                     Text("EdgeAssistant", style = MaterialTheme.typography.titleMedium)
                 }
                 TextButton(
@@ -418,7 +481,8 @@ fun ChatScreen(
                             "Merhaba, $username",
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,                            modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
                     }
@@ -428,26 +492,26 @@ fun ChatScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(messages) { msg ->
-                        ChatBubble(
-                            msg,
-                            onRetry = {
-                                val index = messages.indexOf(msg)
-                                val previousUserMessage = messages.take(index).lastOrNull { it.isUser }
-                                if (previousUserMessage != null) {
-                                    sendMessage(previousUserMessage.text, emptyList(), null)
+                            ChatBubble(
+                                msg,
+                                onRetry = {
+                                    val index = messages.indexOf(msg)
+                                    val previousUserMessage = messages.take(index).lastOrNull { it.isUser }
+                                    if (previousUserMessage != null) {
+                                        sendMessage(previousUserMessage.text, emptyList(), null)
+                                    }
+                                },
+                                onEdit = {
+                                    val index = messages.indexOf(msg)
+                                    if (index >= 0) {
+                                        input = msg.text
+                                        messages = messages.take(index)
+                                        requestId += 1
+                                        loading = false
+                                    }
                                 }
-                            },
-                            onEdit = {
-                                val index = messages.indexOf(msg)
-                                if (index >= 0) {
-                                    input = msg.text
-                                    messages = messages.take(index)
-                                    requestId += 1
-                                    loading = false
-                                }
-                            }
-                        )
-                    }
+                            )
+                        }
                         if (loading) {
                             item {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -465,8 +529,13 @@ fun ChatScreen(
                         activeChoices.forEach { choice ->
                             OutlinedButton(
                                 onClick = {
-                                    val images = listOfNotNull(selectedImageBytes) + selectedPdfPages
-                                    sendMessage(choice.message, images, recordedAudioBytes)
+                                    if (choice.fillOnly) {
+                                        input = choice.message
+                                        activeChoices = emptyList()
+                                    } else {
+                                        val images = listOfNotNull(selectedImageBytes) + selectedPdfPages
+                                        sendMessage(choice.message, images, recordedAudioBytes)
+                                    }
                                 },
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
                             ) {

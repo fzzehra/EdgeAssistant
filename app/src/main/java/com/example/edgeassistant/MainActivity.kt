@@ -27,9 +27,10 @@ class MainActivity : ComponentActivity() {
     private var engine: Engine? = null
     private var conversation: Conversation? = null
 
-    private fun buildConversationConfig(username: String) = ConversationConfig(
+    private fun buildConversationConfig(username: String, extraInstruction: String? = null) = ConversationConfig(
         systemInstruction = Contents.of(
-            GENERAL_SYSTEM_PROMPT + "\n\nKullanıcının adı: $username. Ona bu isimle hitap et."
+            GENERAL_SYSTEM_PROMPT + "\n\nKullanıcının adı: $username. Ona bu isimle hitap et." +
+                    (extraInstruction?.let { "\n\n$it" } ?: "")
         )
     )
 
@@ -132,9 +133,9 @@ class MainActivity : ComponentActivity() {
                                         onChunk("Bir hata oluştu, lütfen tekrar dene. (${e.message ?: "bilinmeyen hata"})")
                                     }
                                 },
-                                onNewConversation = {
+                                onNewConversation = { extra ->
                                     conversation?.close()
-                                    conversation = engine?.createConversation(buildConversationConfig(username ?: ""))
+                                    conversation = engine?.createConversation(buildConversationConfig(username ?: "", extra))
                                 }
                             )
                         }
