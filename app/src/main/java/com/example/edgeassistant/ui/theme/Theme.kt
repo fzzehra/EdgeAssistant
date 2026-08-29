@@ -7,7 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 @Composable
-fun EdgeAssistantTheme(
+fun AssistaTheme(
     darkTheme: Boolean,
     accentColor: Color,
     content: @Composable () -> Unit

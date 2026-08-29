@@ -22,6 +22,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "EdgeAssistant"
+rootProject.name = "Assista"
 include(":app")
  

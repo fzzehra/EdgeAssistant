@@ -11,7 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.edgeassistant.ui.theme.EdgeAssistantTheme
+import com.example.edgeassistant.ui.theme.AssistaTheme
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
             }
             val accentColor = Color(accentColorValue)
 
-            EdgeAssistantTheme(darkTheme = darkTheme, accentColor = accentColor) {
+            AssistaTheme(darkTheme = darkTheme, accentColor = accentColor) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     when {
                         username == null -> {
@@ -117,7 +117,7 @@ class MainActivity : ComponentActivity() {
                                         engine = newEngine
                                         conversation = newEngine.createConversation(buildConversationConfig(username ?: ""))
                                     } catch (e: Exception) {
-                                        android.util.Log.e("EdgeAssistant", "Model yüklenemedi: ${e.message}")
+                                        android.util.Log.e("Assista", "Model yüklenemedi: ${e.message}")
                                     }
                                 },
                                 onSend = { prompt, images, audioBytes, onChunk ->
@@ -189,7 +189,7 @@ fun IntroScreen(onDone: (Boolean) -> Unit) {
             .padding(24.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        Text("👋 EdgeAssistant'a Hoş Geldin", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("👋 Assista'ya Hoş Geldin", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(16.dp))
         Text(
             "Tamamen telefonunun içinde çalışırım. Hiçbir verin internete çıkmaz, hiçbir sunucuya gönderilmez.",
@@ -229,7 +229,7 @@ fun ModelDownloadScreen(onOpenDownloadPage: () -> Unit, onCheckAgain: () -> Unit
         Text("📥 Model Gerekli", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            "EdgeAssistant'ı kullanmak için Gemma 4 E2B modelini bir kere indirmen gerekiyor. " +
+            "Assista'yı kullanmak için Gemma 4 E2B modelini bir kere indirmen gerekiyor. " +
                     "Bu, yaklaşık 2.6 GB'lık bir dosya, tek seferlik indiriliyor.",
             style = MaterialTheme.typography.bodyLarge
         )

@@ -1,21 +1,26 @@
 package com.example.edgeassistant
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.rememberDatePickerState
 import java.text.SimpleDateFormat
 import java.util.Locale
 import android.Manifest
+import android.os.Build
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -29,6 +34,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -81,19 +95,92 @@ fun ChatScreen(
     var conversationTitle by remember { mutableStateOf("Genel Sohbet") }
     var historyRefreshTrigger by remember { mutableStateOf(0) }
     var drawerSearchQuery by remember { mutableStateOf("") }
-    var historyExpanded by remember { mutableStateOf(true) }
+    var historyExpanded by remember { mutableStateOf(false) }
     var categoriesExpanded by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
+    var showAddEventDialog by remember { mutableStateOf(false) }
+    var showDeleteEventDialog by remember { mutableStateOf(false) }
     var isDiaryMode by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val audioRecorder = remember { SimpleAudioRecorder() }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
+    val calendarPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        val granted = permissions.entries.all { it.value }
+        if (granted) {
+            NotificationHelper.createNotificationChannel(context)
+        }
+    }
+
+    fun checkCalendarPermissions(): Boolean {
+        val permissions = mutableListOf(
+            Manifest.permission.READ_CALENDAR,
+            Manifest.permission.WRITE_CALENDAR
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            permissions.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        val allGranted = permissions.all {
+            ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+        }
+        if (!allGranted) {
+            calendarPermissionLauncher.launch(permissions.toTypedArray())
+        }
+        return allGranted
+    }
+
     fun sendMessage(prompt: String, images: List<ByteArray>, audioBytes: ByteArray?) {
         if (prompt.isBlank() || !modelReady) return
         activeChoices = emptyList()
+
+        if (prompt.contains("Yeni bir etkinlik eklemek istiyorum", ignoreCase = true)) {
+            if (checkCalendarPermissions()) {
+                showAddEventDialog = true
+                input = ""
+                return
+            }
+        }
+
+        if (prompt.contains("Takvimimden bir etkinlik silmek istiyorum", ignoreCase = true)) {
+            if (checkCalendarPermissions()) {
+                showDeleteEventDialog = true
+                input = ""
+                return
+            }
+        }
+
+        if (prompt.contains("Bugünkü takvim etkinliklerimi listele", ignoreCase = true)) {
+            if (checkCalendarPermissions()) {
+                val startOfDay = java.util.Calendar.getInstance().apply {
+                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                    set(java.util.Calendar.MINUTE, 0)
+                    set(java.util.Calendar.SECOND, 0)
+                }.timeInMillis
+                val endOfDay = java.util.Calendar.getInstance().apply {
+                    set(java.util.Calendar.HOUR_OF_DAY, 23)
+                    set(java.util.Calendar.MINUTE, 59)
+                    set(java.util.Calendar.SECOND, 59)
+                }.timeInMillis
+                
+                val events = CalendarManager.getEvents(context, startOfDay, endOfDay)
+                val text = if (events.isEmpty()) {
+                    "Bugün için herhangi bir etkinlik bulunamadı."
+                } else {
+                    "📅 Bugünkü Programın:\n\n" + events.joinToString("\n\n") { e ->
+                        val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(java.util.Date(e.startTime))
+                        "• $time: ${e.title}${if (e.description.isNullOrBlank()) "" else " (${e.description})"}"
+                    }
+                }
+                messages = messages + ChatMessage(prompt, true) + ChatMessage(text, false)
+                input = ""
+                return
+            }
+        }
+
         val imageCount = images.size
         val isFirstUserMessage = messages.none { it.isUser }
         if (isFirstUserMessage) {
@@ -140,21 +227,25 @@ fun ChatScreen(
     }
 
     fun openHistoryItem(saved: SavedConversation) {
-        messages = saved.messages
-        conversationId = saved.id
-        conversationTitle = saved.title
-        activeChoices = emptyList()
-        val isDiary = saved.title.startsWith("📔")
-        isDiaryMode = isDiary
-        val diaryPrompt = if (isDiary) DIARY_SYSTEM_INSTRUCTION else null
-        onNewConversation(diaryPrompt)
-        loading = true
         scope.launch {
-            val transcript = saved.messages.joinToString("\n") { m ->
+            val fullConversation = ConversationHistoryStore.getById(context, saved.id) ?: return@launch
+            messages = fullConversation.messages
+            conversationId = fullConversation.id
+            conversationTitle = fullConversation.title
+            activeChoices = emptyList()
+            val isDiary = fullConversation.title.startsWith("📔")
+            isDiaryMode = isDiary
+            val diaryPrompt = if (isDiary) DIARY_SYSTEM_INSTRUCTION else null
+            onNewConversation(diaryPrompt)
+            loading = true
+            
+            // Smart Context: Only feed last 10 messages to the model for faster initialization
+            val recentMessages = fullConversation.messages.takeLast(10)
+            val transcript = recentMessages.joinToString("\n") { m ->
                 (if (m.isUser) "Kullanıcı: " else "Asistan: ") + m.text
             }
-            val contextPrompt = "Az önce şu konuşmayı yapmıştık, bunu bağlam olarak hatırla:\n\n$transcript\n\n" +
-                    "Bu konuşmanın bağlamını anladığını kısaca (tek cümle) belirt."
+            val contextPrompt = "Az önce şu konuşmayı yapmıştık (özet bağlam):\n\n$transcript\n\n" +
+                    "Bu konuşmanın bağlamını anladığını kısaca belirt."
             onSend(contextPrompt, emptyList(), null) { }
             loading = false
         }
@@ -178,6 +269,9 @@ fun ChatScreen(
     }
 
     fun openCategory(category: Category) {
+        if (category.title == "Ajanda") {
+            checkCalendarPermissions()
+        }
         if (category.title == "Günlük") {
             val today = java.util.Date()
             val dateKey = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(today)
@@ -248,6 +342,9 @@ fun ChatScreen(
         withContext(Dispatchers.IO) { onModelInit() }
         modelReady = true
         messages = emptyList()
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED) {
+            NotificationHelper.createNotificationChannel(context)
+        }
     }
 
     LaunchedEffect(messages.size, loading) {
@@ -296,21 +393,99 @@ fun ChatScreen(
         }
     }
 
+    if (showAddEventDialog) {
+        AddEventDialog(
+            onDismiss = { showAddEventDialog = false },
+            onAdd = { title, desc, dateMillis, startHour, startMin, durationMin ->
+                if (checkCalendarPermissions()) {
+                    val cal = java.util.Calendar.getInstance().apply {
+                        timeInMillis = dateMillis
+                        set(java.util.Calendar.HOUR_OF_DAY, startHour)
+                        set(java.util.Calendar.MINUTE, startMin)
+                    }
+                    val startTime = cal.timeInMillis
+                    val endTime = startTime + (durationMin * 60 * 1000)
+                    val eventId = CalendarManager.addEvent(context, title, desc, startTime, endTime)
+                    
+                    if (eventId != null) {
+                        NotificationHelper.scheduleNotification(context, "Etkinlik Hatırlatıcısı", title, startTime - 15 * 60 * 1000, eventId)
+                        NotificationHelper.scheduleNotification(context, "Etkinlik Başladı", title, startTime, eventId + 100000)
+                        
+                        messages = messages + ChatMessage("Yeni etkinlik eklendi: $title", false)
+                        scope.launch {
+                            ConversationHistoryStore.saveOrUpdate(context, conversationId, conversationTitle, messages)
+                        }
+                    }
+                }
+                showAddEventDialog = false
+            }
+        )
+    }
+
+    if (showDeleteEventDialog) {
+        val today = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+        }.timeInMillis
+        val weekLater = today + 7 * 24 * 60 * 60 * 1000L
+        val events = remember { CalendarManager.getEvents(context, today, weekLater) }
+        
+        AlertDialog(
+            onDismissRequest = { showDeleteEventDialog = false },
+            title = { Text("Etkinlik Sil (Gelecek 7 Gün)") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    if (events.isEmpty()) {
+                        Text("Silinecek etkinlik bulunamadı.")
+                    } else {
+                        events.forEach { event ->
+                            val time = SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(java.util.Date(event.startTime))
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("$time: ${event.title}", modifier = Modifier.weight(1f))
+                                TextButton(onClick = {
+                                    CalendarManager.deleteEvent(context, event.id)
+                                    messages = messages + ChatMessage("Etkinlik silindi: ${event.title}", false)
+                                    showDeleteEventDialog = false
+                                }) { Text("Sil", color = Color.Red) }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDeleteEventDialog = false }) { Text("Kapat") }
+            }
+        )
+    }
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
             ModalDrawerSheet(modifier = Modifier.fillMaxWidth(0.78f)) {
-                Column(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                     OutlinedTextField(
                         value = drawerSearchQuery,
                         onValueChange = { drawerSearchQuery = it },
                         modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        placeholder = { Text("🔍 Ara") },
-                        singleLine = true
+                        placeholder = { Text("Ara") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "Ara",
+                                tint = MaterialTheme.colorScheme.outline
+                            )
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
                     )
 
                     DrawerRow(
-                        label = "➕  Yeni Sohbet",
+                        label = "Yeni Sohbet",
+                        icon = Icons.Rounded.Add,
                         selected = false,
                         onClick = {
                             startNewGeneralChat()
@@ -324,7 +499,8 @@ fun ChatScreen(
                     )
 
                     DrawerRow(
-                        label = "⚙️  Ayarlar",
+                        label = "Ayarlar",
+                        icon = Icons.Rounded.Settings,
                         selected = false,
                         onClick = {
                             showSettings = true
@@ -338,7 +514,8 @@ fun ChatScreen(
                     )
 
                     DrawerRow(
-                        label = "📖  Tanıtım",
+                        label = "Tanıtım",
+                        icon = Icons.Rounded.Info,
                         selected = false,
                         onClick = {
                             onShowIntro()
@@ -351,10 +528,9 @@ fun ChatScreen(
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
                     )
 
-                    val history = remember(historyRefreshTrigger) { ConversationHistoryStore.getAll(context) }
+                    val history by ConversationHistoryStore.getAllFlow(context).collectAsState(initial = emptyList())
                     val filteredHistory = if (drawerSearchQuery.isBlank()) history else history.filter {
-                        it.title.contains(drawerSearchQuery, ignoreCase = true) ||
-                                it.messages.any { m -> m.text.contains(drawerSearchQuery, ignoreCase = true) }
+                        it.title.contains(drawerSearchQuery, ignoreCase = true)
                     }
                     val filteredCategories = if (drawerSearchQuery.isBlank()) categories else categories.filter {
                         it.title.contains(drawerSearchQuery, ignoreCase = true)
@@ -368,7 +544,7 @@ fun ChatScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("🕘 Sohbet Geçmişi", style = MaterialTheme.typography.titleSmall)
+                        Text("Sohbet Geçmişi", style = MaterialTheme.typography.titleSmall)
                         Text(if (historyExpanded) "▲" else "▼", style = MaterialTheme.typography.labelSmall)
                     }
 
@@ -391,6 +567,7 @@ fun ChatScreen(
                                         DrawerRow(
                                             label = saved.title,
                                             subtitle = saved.messages.firstOrNull { it.isUser }?.text?.take(40),
+                                            icon = Icons.Rounded.Description,
                                             selected = saved.id == conversationId,
                                             onClick = {
                                                 openHistoryItem(saved)
@@ -399,16 +576,20 @@ fun ChatScreen(
                                         )
                                     }
                                     TextButton(onClick = {
-                                        ConversationHistoryStore.delete(context, saved.id)
-                                        historyRefreshTrigger += 1
+                                        scope.launch {
+                                            ConversationHistoryStore.delete(context, saved.id)
+                                            historyRefreshTrigger += 1
+                                        }
                                     }) { Text("✕") }
                                 }
                             }
                             if (history.isNotEmpty()) {
                                 TextButton(
                                     onClick = {
-                                        ConversationHistoryStore.clearAll(context)
-                                        historyRefreshTrigger += 1
+                                        scope.launch {
+                                            ConversationHistoryStore.clearAll(context)
+                                            historyRefreshTrigger += 1
+                                        }
                                     },
                                     modifier = Modifier.padding(horizontal = 8.dp)
                                 ) { Text("🗑️ Tüm Geçmişi Sil") }
@@ -429,7 +610,7 @@ fun ChatScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("🔒 Kategoriler", style = MaterialTheme.typography.titleSmall)
+                        Text("Kategoriler", style = MaterialTheme.typography.titleSmall)
                         Text(if (categoriesExpanded) "▲" else "▼", style = MaterialTheme.typography.labelSmall)
                     }
 
@@ -451,26 +632,34 @@ fun ChatScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize().imePadding()) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 8.dp, vertical = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                        Text("☰", fontSize = 22.sp)
+                        Text("☰", fontSize = 24.sp)
                     }
                     if (isDiaryMode) {
                         IconButton(onClick = { showDatePicker = true }) {
                             Text("📅", fontSize = 20.sp)
                         }
                     }
-                    Text("EdgeAssistant", style = MaterialTheme.typography.titleMedium)
+                    Text("Assista", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 }
-                TextButton(
+                IconButton(
                     enabled = modelReady && !loading,
                     onClick = { startNewGeneralChat() }
                 ) {
-                    Text("🔄")
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Yeni Sohbet",
+                        modifier = Modifier.size(30.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
 
@@ -570,129 +759,203 @@ fun ChatScreen(
                     }
                 }
 
-                if (selectedPdfPages.isNotEmpty()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("📄 PDF eklendi (${selectedPdfPages.size} sayfa)")
-                        Spacer(modifier = Modifier.width(8.dp))
-                        TextButton(onClick = { selectedPdfPages = emptyList() }) { Text("Kaldır") }
-                    }
-                }
-
-                recordedAudioBytes?.let { bytes ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("🎤 Ses kaydedildi (${bytes.size / 32000} sn civarı)")
-                        Spacer(modifier = Modifier.width(8.dp))
-                        TextButton(onClick = { recordedAudioBytes = null }) { Text("Kaldır") }
-                    }
-                }
-
                 if (isRecording) {
-                    Text("🔴 Kayıt yapılıyor... ${recordingSeconds} sn")
+                    Text("🔴 Kayıt yapılıyor... ${recordingSeconds} sn", modifier = Modifier.padding(horizontal = 16.dp))
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box {
-                        TextButton(
-                            enabled = modelReady && !loading,
-                            onClick = { showAttachMenu = true }
-                        ) { Text("➕") }
-                        DropdownMenu(
-                            expanded = showAttachMenu,
-                            onDismissRequest = { showAttachMenu = false }
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp),
+                    shape = RoundedCornerShape(32.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+                ) {
+                    Column(modifier = Modifier.padding(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            DropdownMenuItem(
-                                text = { Text("🖼️ Fotoğraf Ekle") },
-                                onClick = {
-                                    showAttachMenu = false
-                                    imagePickerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            Box {
+                                IconButton(
+                                    enabled = modelReady && !loading,
+                                    onClick = { showAttachMenu = true },
+                                    modifier = Modifier.size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f))
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = "Ekle",
+                                        modifier = Modifier.size(24.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
+                                DropdownMenu(
+                                    expanded = showAttachMenu,
+                                    onDismissRequest = { showAttachMenu = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Fotoğraf Ekle") },
+                                        onClick = {
+                                            showAttachMenu = false
+                                            imagePickerLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                            )
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Fotoğraf Çek") },
+                                        onClick = {
+                                            showAttachMenu = false
+                                            val permission = Manifest.permission.CAMERA
+                                            if (ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED) {
+                                                val file = File(context.cacheDir, "camera_${System.currentTimeMillis()}.jpg")
+                                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                                                cameraImageUri = uri
+                                                cameraLauncher.launch(uri)
+                                            } else {
+                                                cameraPermissionLauncher.launch(permission)
+                                            }
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Belge Ekle") },
+                                        onClick = {
+                                            showAttachMenu = false
+                                            pdfPickerLauncher.launch("application/pdf")
+                                        }
+                                    )
+                                }
+                            }
+                            
+                            TextField(
+                                value = input,
+                                onValueChange = { input = it },
+                                modifier = Modifier.weight(1f),
+                                enabled = modelReady && !loading,
+                                placeholder = { Text("Sorunu yaz...", color = MaterialTheme.colorScheme.outline) },
+                                colors = TextFieldDefaults.colors(
+                                    focusedContainerColor = Color.Transparent,
+                                    unfocusedContainerColor = Color.Transparent,
+                                    disabledContainerColor = Color.Transparent,
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent,
+                                    disabledIndicatorColor = Color.Transparent
+                                ),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                keyboardActions = KeyboardActions(
+                                    onSend = {
+                                        val images = listOfNotNull(selectedImageBytes) + selectedPdfPages
+                                        val finalPrompt = if (input.isBlank() && images.isNotEmpty()) {
+                                            "Bu paylaştığım içeriği incele. Ne tür bir belge/görsel olduğunu söyle ve bununla ilgili sana nasıl yardımcı olabileceğimi (özetleme, analiz, soru cevaplama gibi) kısaca öner."
+                                        } else {
+                                            input
+                                        }
+                                        sendMessage(finalPrompt, images, recordedAudioBytes)
+                                    }
+                                ),
+                                maxLines = 4
                             )
-                            DropdownMenuItem(
-                                text = { Text("📷 Fotoğraf Çek") },
+
+                            IconButton(
+                                enabled = modelReady && !loading,
                                 onClick = {
-                                    showAttachMenu = false
-                                    val permission = Manifest.permission.CAMERA
-                                    if (ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED) {
-                                        val file = File(context.cacheDir, "camera_${System.currentTimeMillis()}.jpg")
-                                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                                        cameraImageUri = uri
-                                        cameraLauncher.launch(uri)
+                                    if (isRecording) {
+                                        recordedAudioBytes = audioRecorder.stopAndGetWav()
+                                        isRecording = false
                                     } else {
-                                        cameraPermissionLauncher.launch(permission)
+                                        val permission = Manifest.permission.RECORD_AUDIO
+                                        if (ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED) {
+                                            audioRecorder.start()
+                                            isRecording = true
+                                            recordingStartTime = System.currentTimeMillis()
+                                        } else {
+                                            micPermissionLauncher.launch(permission)
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.size(42.dp)
+                            ) {
+                                if (isRecording) {
+                                    Text("⏹", fontSize = 24.sp)
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Mic,
+                                        contentDescription = "Mikrofon",
+                                        modifier = Modifier.size(24.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.width(6.dp))
+
+                            IconButton(
+                                enabled = modelReady && !loading && (input.isNotBlank() || selectedImageBytes != null || selectedPdfPages.isNotEmpty()),
+                                onClick = {
+                                    val images = listOfNotNull(selectedImageBytes) + selectedPdfPages
+                                    val finalPrompt = if (input.isBlank() && images.isNotEmpty()) {
+                                        "Bu paylaştığım içeriği incele. Ne tür bir belge/görsel olduğunu söyle ve bununla ilgili sana nasıl yardımcı olabileceğimi (özetleme, analiz, soru cevaplama gibi) kısaca öner."
+                                    } else {
+                                        input
+                                    }
+                                    sendMessage(finalPrompt, images, recordedAudioBytes)
+                                },
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (input.isNotBlank() || selectedImageBytes != null || selectedPdfPages.isNotEmpty())
+                                            MaterialTheme.colorScheme.primary
+                                        else
+                                            MaterialTheme.colorScheme.surfaceVariant
+                                    )
+                            ) {
+                                if (loading) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                } else {
+                                    Text("↑", color = if (input.isNotBlank() || selectedImageBytes != null || selectedPdfPages.isNotEmpty()) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.outline, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+                                }
+                            }
+                        }
+
+                        if (selectedImageUri != null || selectedPdfPages.isNotEmpty() || recordedAudioBytes != null) {
+                            Row(
+                                modifier = Modifier.padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                selectedImageUri?.let {
+                                    val bytes = selectedImageBytes
+                                    if (bytes != null) {
+                                        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                                        Image(
+                                            bitmap = bitmap.asImageBitmap(),
+                                            contentDescription = "Seçilen fotoğraf",
+                                            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp))
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
                                     }
                                 }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("📄 PDF Ekle") },
-                                onClick = {
-                                    showAttachMenu = false
-                                    pdfPickerLauncher.launch("application/pdf")
+                                if (selectedPdfPages.isNotEmpty()) {
+                                    Text("📄 PDF (${selectedPdfPages.size})", style = MaterialTheme.typography.labelSmall)
+                                    Spacer(modifier = Modifier.width(4.dp))
                                 }
-                            )
-                        }
-                    }
-                    OutlinedTextField(
-                        value = input,
-                        onValueChange = { input = it },
-                        modifier = Modifier.weight(1f),
-                        enabled = modelReady && !loading,
-                        placeholder = { Text("Sorunu yaz...") },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(
-                            onSend = {
-                                val images = listOfNotNull(selectedImageBytes) + selectedPdfPages
-                                val finalPrompt = if (input.isBlank() && images.isNotEmpty()) {
-                                    "Bu paylaştığım içeriği incele. Ne tür bir belge/görsel olduğunu söyle ve bununla ilgili sana nasıl yardımcı olabileceğimi (özetleme, analiz, soru cevaplama gibi) kısaca öner."
-                                } else {
-                                    input
+                                recordedAudioBytes?.let {
+                                    Text("🎤 Ses", style = MaterialTheme.typography.labelSmall)
+                                    Spacer(modifier = Modifier.width(4.dp))
                                 }
-                                sendMessage(finalPrompt, images, recordedAudioBytes)
+                                TextButton(onClick = {
+                                    selectedImageUri = null
+                                    selectedImageBytes = null
+                                    selectedPdfPages = emptyList()
+                                    recordedAudioBytes = null
+                                }) { Text("Kaldır", style = MaterialTheme.typography.labelSmall) }
                             }
-                        )
-                    )
-                    TextButton(
-                        enabled = modelReady && !loading,
-                        onClick = {
-                            if (isRecording) {
-                                recordedAudioBytes = audioRecorder.stopAndGetWav()
-                                isRecording = false
-                            } else {
-                                val permission = Manifest.permission.RECORD_AUDIO
-                                if (ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED) {
-                                    audioRecorder.start()
-                                    isRecording = true
-                                    recordingStartTime = System.currentTimeMillis()
-                                } else {
-                                    micPermissionLauncher.launch(permission)
-                                }
-                            }
-                        }
-                    ) { Text(if (isRecording) "⏹️" else "🎤") }
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Button(
-                        enabled = modelReady && !loading && (input.isNotBlank() || selectedImageBytes != null || selectedPdfPages.isNotEmpty()),
-                        onClick = {
-                            val images = listOfNotNull(selectedImageBytes) + selectedPdfPages
-                            val finalPrompt = if (input.isBlank() && images.isNotEmpty()) {
-                                "Bu paylaştığım içeriği incele. Ne tür bir belge/görsel olduğunu söyle ve bununla ilgili sana nasıl yardımcı olabileceğimi (özetleme, analiz, soru cevaplama gibi) kısaca öner."
-                            } else {
-                                input
-                            }
-                            sendMessage(finalPrompt, images, recordedAudioBytes)
-                        }
-                    ) {
-                        if (loading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                        } else {
-                            Text("↑", color = MaterialTheme.colorScheme.onPrimary, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
                         }
                     }
                 }
@@ -702,20 +965,32 @@ fun ChatScreen(
 }
 
 @Composable
-fun DrawerRow(label: String, subtitle: String? = null, selected: Boolean, onClick: () -> Unit) {
+fun DrawerRow(label: String, subtitle: String? = null, icon: ImageVector? = null, selected: Boolean, onClick: () -> Unit) {
     val bgColor = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else Color.Transparent
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 3.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(bgColor)
             .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium)
-        if (subtitle != null) {
-            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
+                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+        }
+        Column {
+            Text(label, style = MaterialTheme.typography.bodyMedium)
+            if (subtitle != null) {
+                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+            }
         }
     }
 }
@@ -800,6 +1075,85 @@ fun SettingsDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) { Text("Kapat") }
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddEventDialog(
+    onDismiss: () -> Unit,
+    onAdd: (String, String, Long, Int, Int, Int) -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+    var desc by remember { mutableStateOf("") }
+    var dateMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    var hour by remember { mutableStateOf(12) }
+    var minute by remember { mutableStateOf(0) }
+    var duration by remember { mutableStateOf(60) }
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = dateMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let { dateMillis = it }
+                    showDatePicker = false
+                }) { Text("Tamam") }
+            }
+        ) { DatePicker(state = datePickerState) }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Yeni Etkinlik Ekle") },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Başlık") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Detay (Opsiyonel)") }, modifier = Modifier.fillMaxWidth())
+                
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                    Text("Tarih: ${SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(java.util.Date(dateMillis))}")
+                    Spacer(modifier = Modifier.weight(1f))
+                    TextButton(onClick = { showDatePicker = true }) { Text("Değiştir") }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                    Text("Saat: ")
+                    OutlinedTextField(
+                        value = hour.toString(),
+                        onValueChange = { hour = it.toIntOrNull() ?: 0 },
+                        modifier = Modifier.width(70.dp),
+                        keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+                    )
+                    Text(" : ", modifier = Modifier.padding(horizontal = 4.dp))
+                    OutlinedTextField(
+                        value = minute.toString(),
+                        onValueChange = { minute = it.toIntOrNull() ?: 0 },
+                        modifier = Modifier.width(70.dp),
+                        keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+                    )
+                }
+
+                OutlinedTextField(
+                    value = duration.toString(),
+                    onValueChange = { duration = it.toIntOrNull() ?: 0 },
+                    label = { Text("Süre (Dakika)") },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = title.isNotBlank(),
+                onClick = { onAdd(title, desc, dateMillis, hour, minute, duration) }
+            ) { Text("Ekle") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("İptal") }
         }
     )
 }
