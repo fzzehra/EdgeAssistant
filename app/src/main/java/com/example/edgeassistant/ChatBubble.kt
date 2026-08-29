@@ -1,6 +1,10 @@
 package com.example.edgeassistant
 
 import android.widget.Toast
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -16,24 +20,54 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ChatBubble(message: ChatMessage, onRetry: () -> Unit, onEdit: () -> Unit) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
-    val bubbleColor = if (message.isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
     val textColor = if (message.isUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
     val alignment = if (message.isUser) Alignment.CenterEnd else Alignment.CenterStart
+    
+    val bubbleBrush = if (message.isUser) {
+        Brush.linearGradient(
+            colors = listOf(
+                MaterialTheme.colorScheme.primary,
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+            )
+        )
+    } else {
+        Brush.linearGradient(
+            colors = listOf(
+                MaterialTheme.colorScheme.surfaceVariant,
+                MaterialTheme.colorScheme.surfaceVariant
+            )
+        )
+    }
+
+    val alphaAnim = remember { Animatable(0f) }
+    val translateYAnim = remember { Animatable(16f) }
+    
+    LaunchedEffect(Unit) {
+        launch { alphaAnim.animateTo(1f, animationSpec = tween(durationMillis = 400)) }
+        launch { translateYAnim.animateTo(0f, animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessLow)) }
+    }
 
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer(alpha = alphaAnim.value, translationY = translateYAnim.value),
         horizontalAlignment = if (message.isUser) Alignment.End else Alignment.Start
     ) {
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = alignment) {
@@ -46,7 +80,7 @@ fun ChatBubble(message: ChatMessage, onRetry: () -> Unit, onEdit: () -> Unit) {
                             Toast.makeText(context, "Kopyalandı", Toast.LENGTH_SHORT).show()
                         }
                     )
-                    .background(bubbleColor, RoundedCornerShape(16.dp))
+                    .background(bubbleBrush, RoundedCornerShape(16.dp))
                     .padding(horizontal = 14.dp, vertical = 10.dp)
                     .widthIn(max = 280.dp)
             ) {
