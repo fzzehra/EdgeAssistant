@@ -18,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -102,6 +104,7 @@ fun ChatScreen(
     var showAddEventDialog by remember { mutableStateOf(false) }
     var showDeleteEventDialog by remember { mutableStateOf(false) }
     var isDiaryMode by remember { mutableStateOf(false) }
+    var currentDiaryDay by remember { mutableStateOf(SimpleDateFormat("d", Locale.getDefault()).format(java.util.Date())) }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val audioRecorder = remember { SimpleAudioRecorder() }
@@ -183,7 +186,7 @@ fun ChatScreen(
 
         val imageCount = images.size
         val isFirstUserMessage = messages.none { it.isUser }
-        if (isFirstUserMessage) {
+        if (isFirstUserMessage && !isDiaryMode) {
             conversationTitle = prompt.trim().take(40)
         }
         input = ""
@@ -235,11 +238,13 @@ fun ChatScreen(
             activeChoices = emptyList()
             val isDiary = fullConversation.title.startsWith("📔")
             isDiaryMode = isDiary
+            if (isDiary) {
+                currentDiaryDay = fullConversation.title.substringAfter("- ").substringBefore(" ")
+            }
             val diaryPrompt = if (isDiary) DIARY_SYSTEM_INSTRUCTION else null
             onNewConversation(diaryPrompt)
             loading = true
             
-            // Smart Context: Only feed last 10 messages to the model for faster initialization
             val recentMessages = fullConversation.messages.takeLast(10)
             val transcript = recentMessages.joinToString("\n") { m ->
                 (if (m.isUser) "Kullanıcı: " else "Asistan: ") + m.text
@@ -253,6 +258,7 @@ fun ChatScreen(
 
     fun openDiaryForDate(dateKey: String, displayDate: String) {
         isDiaryMode = true
+        currentDiaryDay = displayDate.substringBefore(" ")
         val existingId = DiaryStore.getConversationIdForDate(context, dateKey)
         val existing = existingId?.let { id -> ConversationHistoryStore.getAll(context).find { it.id == id } }
         if (existing != null) {
@@ -641,11 +647,28 @@ fun ChatScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                        Text("☰", fontSize = 24.sp)
+                        Icon(
+                            imageVector = Icons.Rounded.Menu,
+                            contentDescription = "Menü",
+                            modifier = Modifier.size(24.dp)
+                        )
                     }
                     if (isDiaryMode) {
-                        IconButton(onClick = { showDatePicker = true }) {
-                            Text("📅", fontSize = 20.sp)
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 6.dp)
+                                .size(32.dp)
+                                .border(1.5.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                                .clip(CircleShape)
+                                .clickable { showDatePicker = true },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = currentDiaryDay,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                     }
                     Text("Assista", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
