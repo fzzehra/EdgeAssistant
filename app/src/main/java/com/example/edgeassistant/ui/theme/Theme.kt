@@ -16,23 +16,25 @@ fun AssistaTheme(
         darkColorScheme(
             primary = accentColor,
             onPrimary = Color.White,
-            secondary = accentColor,
-            background = Color(0xFF121212),
-            surface = Color(0xFF1C1C1C),
-            surfaceVariant = Color(0xFF2A2A2A),
-            onBackground = Color(0xFFEDEDED),
-            onSurface = Color(0xFFEDEDED)
+            secondary = accentColor.copy(alpha = 0.8f),
+            background = Color(0xFF0F0F0F),
+            surface = Color(0xFF161616),
+            surfaceVariant = Color(0xFF222222),
+            onBackground = Color(0xFFF0F0F0),
+            onSurface = Color(0xFFF0F0F0),
+            outline = accentColor.copy(alpha = 0.3f)
         )
     } else {
         lightColorScheme(
             primary = accentColor,
             onPrimary = Color.White,
-            secondary = accentColor,
-            background = Color(0xFFFFFFFF),
+            secondary = accentColor.copy(alpha = 0.8f),
+            background = Color(0xFFFAFAFA),
             surface = Color(0xFFFFFFFF),
-            surfaceVariant = Color(0xFFF1F1F1),
-            onBackground = Color(0xFF1C1C1C),
-            onSurface = Color(0xFF1C1C1C)
+            surfaceVariant = Color(0xFFF5F5F7),
+            onBackground = Color(0xFF1C1C1E),
+            onSurface = Color(0xFF1C1C1E),
+            outline = accentColor.copy(alpha = 0.2f)
         )
     }
 

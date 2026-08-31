@@ -1,5 +1,11 @@
 package com.example.edgeassistant
 
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
@@ -109,6 +115,19 @@ fun ChatScreen(
     val listState = rememberLazyListState()
     val audioRecorder = remember { SimpleAudioRecorder() }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+
+    val formattedUsername = remember(username) {
+        username.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() }
+    }
+
+    val welcomeMessage = remember(messages.isEmpty(), conversationId) {
+        val options = listOf(
+            "Merhaba, $formattedUsername",
+            "Bugün ne yapmak istersin, $formattedUsername?",
+            "Hoş geldin, $formattedUsername"
+        )
+        options.random()
+    }
 
     val calendarPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -500,8 +519,9 @@ fun ChatScreen(
                     )
 
                     HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 4.dp),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
                     )
 
                     DrawerRow(
@@ -515,8 +535,9 @@ fun ChatScreen(
                     )
 
                     HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 4.dp),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
                     )
 
                     DrawerRow(
@@ -689,14 +710,70 @@ fun ChatScreen(
             Column(modifier = Modifier.weight(1f).padding(horizontal = 16.dp)) {
                 Box(modifier = Modifier.weight(1f)) {
                     if (messages.isEmpty() && !loading) {
-                        Text(
-                            "Merhaba, $username",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
+                        Column(
+                            modifier = Modifier.align(Alignment.Center),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            AssistaMascot(
+                                modifier = Modifier.size(120.dp),
+                                color = Color(accentColorValue)
+                            )
+                            
+                            Spacer(modifier = Modifier.height(24.dp))
+                            
+                            Box(contentAlignment = Alignment.Center) {
+                                // Soft Glow Background
+                                Box(
+                                    modifier = Modifier
+                                        .size(200.dp, 60.dp)
+                                        .background(
+                                            Brush.radialGradient(
+                                                colors = listOf(
+                                                    Color(accentColorValue).copy(alpha = 0.15f),
+                                                    Color.Transparent
+                                                )
+                                            )
+                                        )
+                                )
+                                Text(
+                                    text = welcomeMessage,
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
+                            }
+                            
+                            Spacer(modifier = Modifier.height(32.dp))
+                            
+                            // Feature Cards
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                FeatureCard(
+                                    modifier = Modifier.weight(1f),
+                                    title = "Gizli",
+                                    subtitle = "%100 Yerel",
+                                    icon = Icons.Rounded.Info,
+                                    color = Color(accentColorValue)
+                                )
+                                FeatureCard(
+                                    modifier = Modifier.weight(1f),
+                                    title = "Analiz",
+                                    subtitle = "Belge & Görsel",
+                                    icon = Icons.Rounded.Description,
+                                    color = Color(accentColorValue)
+                                )
+                                FeatureCard(
+                                    modifier = Modifier.weight(1f),
+                                    title = "Ses",
+                                    subtitle = "Akıllı Yorum",
+                                    icon = Icons.Rounded.Mic,
+                                    color = Color(accentColorValue)
+                                )
+                            }
+                        }
                     }
                     LazyColumn(
                         state = listState,
@@ -737,9 +814,9 @@ fun ChatScreen(
                 }
 
                 if (activeChoices.isNotEmpty() && !loading) {
-                    Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                    Column(modifier = Modifier.padding(vertical = 12.dp)) {
                         activeChoices.forEach { choice ->
-                            OutlinedButton(
+                            Surface(
                                 onClick = {
                                     if (choice.fillOnly) {
                                         input = choice.message
@@ -749,16 +826,26 @@ fun ChatScreen(
                                         sendMessage(choice.message, images, recordedAudioBytes)
                                     }
                                 },
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                shape = RoundedCornerShape(24.dp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.1f))
                             ) {
-                                Text(choice.label)
+                                Text(
+                                    choice.label,
+                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 16.dp),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
                             }
                         }
                         TextButton(
                             onClick = { activeChoices = emptyList() },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("💬 Başka bir şey")
+                            Text("💬 Başka bir şey", color = MaterialTheme.colorScheme.outline)
                         }
                     }
                 }
@@ -989,30 +1076,47 @@ fun ChatScreen(
 
 @Composable
 fun DrawerRow(label: String, subtitle: String? = null, icon: ImageVector? = null, selected: Boolean, onClick: () -> Unit) {
-    val bgColor = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else Color.Transparent
-    Row(
+    val bgColor = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent
+    val tintColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    
+    Surface(
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 3.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(bgColor)
-            .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 12.dp, vertical = 2.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = bgColor,
+        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)) else null
     ) {
-        if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(22.dp),
-                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-        }
-        Column {
-            Text(label, style = MaterialTheme.typography.bodyMedium)
-            if (subtitle != null) {
-                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp),
+                    tint = tintColor
+                )
+                Spacer(modifier = Modifier.width(16.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                )
+                if (subtitle != null) {
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
@@ -1179,4 +1283,156 @@ fun AddEventDialog(
             TextButton(onClick = onDismiss) { Text("İptal") }
         }
     )
+}
+
+@Composable
+fun FeatureCard(
+    modifier: Modifier = Modifier,
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    color: Color
+) {
+    Surface(
+        modifier = modifier.height(110.dp),
+        shape = RoundedCornerShape(24.dp),
+        color = color.copy(alpha = 0.08f),
+        border = BorderStroke(1.dp, color.copy(alpha = 0.15f))
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier.size(28.dp)
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = color)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = color.copy(alpha = 0.7f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+fun AssistaMascot(modifier: Modifier = Modifier, color: Color) {
+    val infiniteTransition = rememberInfiniteTransition(label = "mascot")
+    
+    val floatAnim by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = -15f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2000, easing = EaseInOutSine),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "float"
+    )
+    
+    val blinkAnim by infiniteTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = keyframes {
+                durationMillis = 3000
+                1f at 0
+                1f at 2800
+                0f at 2900
+                1f at 3000
+            },
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "blink"
+    )
+
+    Canvas(modifier = modifier.graphicsLayer { translationY = floatAnim }) {
+        val w = size.width
+        val h = size.height
+        
+        // Body ( Squircle-ish)
+        val bodyPath = Path()
+        bodyPath.moveTo(w * 0.2f, h * 0.3f)
+        bodyPath.cubicTo(w * 0.4f, h * 0.26f, w * 0.6f, h * 0.26f, w * 0.8f, h * 0.3f)
+        bodyPath.cubicTo(w * 0.9f, h * 0.6f, w * 0.9f, h * 0.7f, w * 0.8f, h * 0.85f)
+        bodyPath.cubicTo(w * 0.6f, h * 0.95f, w * 0.4f, h * 0.95f, w * 0.2f, h * 0.85f)
+        bodyPath.cubicTo(w * 0.1f, h * 0.7f, w * 0.1f, h * 0.6f, w * 0.2f, h * 0.3f)
+        bodyPath.close()
+        
+        // Ears (Cat-like)
+        val leftEar = Path()
+        leftEar.moveTo(w * 0.25f, h * 0.32f)
+        leftEar.lineTo(w * 0.15f, h * 0.15f)
+        leftEar.lineTo(w * 0.45f, h * 0.28f)
+        leftEar.close()
+
+        val rightEar = Path()
+        rightEar.moveTo(w * 0.75f, h * 0.32f)
+        rightEar.lineTo(w * 0.85f, h * 0.15f)
+        rightEar.lineTo(w * 0.55f, h * 0.28f)
+        rightEar.close()
+
+        // Draw Shadow
+        drawCircle(
+            color = Color.Black.copy(alpha = 0.1f),
+            radius = w * 0.3f,
+            center = androidx.compose.ui.geometry.Offset(center.x, h * 0.95f + (floatAnim * -0.5f))
+        )
+
+        // Draw Ears
+        drawPath(leftEar, color)
+        drawPath(rightEar, color)
+        
+        // Draw Body
+        drawPath(bodyPath, color)
+        
+        // Glow effect around the head
+        drawPath(
+            bodyPath,
+            brush = Brush.radialGradient(
+                colors = listOf(color.copy(alpha = 0.3f), Color.Transparent),
+                center = center,
+                radius = w * 0.6f
+            )
+        )
+
+        // Face / Screen area
+        drawRoundRect(
+            color = Color.Black.copy(alpha = 0.2f),
+            topLeft = androidx.compose.ui.geometry.Offset(w * 0.25f, h * 0.45f),
+            size = androidx.compose.ui.geometry.Size(w * 0.5f, h * 0.25f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.05f)
+        )
+
+        // Eyes
+        val eyeY = h * 0.57f
+        val eyeSize = w * 0.06f
+        
+        // Left Eye
+        drawCircle(
+            color = Color.White,
+            radius = eyeSize * blinkAnim,
+            center = androidx.compose.ui.geometry.Offset(w * 0.4f, eyeY)
+        )
+        
+        // Right Eye
+        drawCircle(
+            color = Color.White,
+            radius = eyeSize * blinkAnim,
+            center = androidx.compose.ui.geometry.Offset(w * 0.6f, eyeY)
+        )
+        
+        // Blushing (Kawaii effect)
+        drawCircle(
+            color = Color.Red.copy(alpha = 0.2f),
+            radius = w * 0.04f,
+            center = androidx.compose.ui.geometry.Offset(w * 0.33f, h * 0.65f)
+        )
+        drawCircle(
+            color = Color.Red.copy(alpha = 0.2f),
+            radius = w * 0.04f,
+            center = androidx.compose.ui.geometry.Offset(w * 0.67f, h * 0.65f)
+        )
+    }
 }
